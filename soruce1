@@ -1,0 +1,764 @@
+local function getnamecall()
+    if game.PlaceId == 2788229376 then
+        return "UpdateMousePosI"
+    elseif game.PlaceId == 5602055394 or game.PlaceId == 7951883376 then
+        return "MousePos"
+    elseif game.PlaceId == 9825515356 then
+        return "GetMousePos"
+    elseif game.PlaceId == 11867820563 then -- Zee Hood
+        return "UpdateMousePos"
+    end
+end
+
+local namecalltype = getnamecall()
+
+function MainEventLocate()
+    for _,v in pairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+        if v.Name == "MainEvent" then
+            return v
+        end
+    end
+    -- Zee Hood specific
+    if game.PlaceId == 11867820563 then
+        return game:GetService("ReplicatedStorage"):FindFirstChild("Bullets")
+    end
+end
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local Toggle = getgenv().DNS.Key360.Toggle
+local RotationSpeed = getgenv().DNS.Key360.RotationSpeed
+local Keybind = getgenv().DNS.Key360.Keybind
+
+local function OnKeyPress(Input, GameProcessedEvent)
+    if Input.KeyCode == Keybind and not GameProcessedEvent then 
+        Toggle = not Toggle
+    end
+end
+
+UserInputService.InputBegan:Connect(OnKeyPress)
+
+local LastRenderTime = 0
+local FullCircleRotation = 2 * math.pi
+local TotalRotation = 0
+
+local function RotateCamera()
+    if Toggle then
+        local CurrentTime = tick()
+        local TimeDelta = math.min(CurrentTime - LastRenderTime, 0.01)
+        LastRenderTime = CurrentTime
+
+        local Rotation = CFrame.fromAxisAngle(Vector3.new(0, 1, 0), math.rad(RotationSpeed * TimeDelta))
+        Camera.CFrame = Camera.CFrame * Rotation
+
+        TotalRotation = TotalRotation + math.rad(RotationSpeed * TimeDelta)
+        if TotalRotation >= FullCircleRotation then
+            Toggle = false
+            TotalRotation = 0
+        end
+    end
+end
+
+RunService.RenderStepped:Connect(RotateCamera)
+
+local mainevent = MainEventLocate()
+
+local uwuDNS = getgenv().DNS
+local uwuMain = uwuDNS.General
+local uwuCamMain = uwuDNS.Camlock.Main
+local uwuCamFOV = uwuDNS.Camlock.FOV
+local uwuSilentMain = uwuDNS.Silent.Main
+local uwuSilentFOV = uwuDNS.Silent.FOV
+local uwuTrace = uwuDNS.Tracer
+
+local vect3 = Vector3.new
+local vect2 = Vector2.new
+local cnew = CFrame.new
+
+local NotificationHolder = loadstring(game:HttpGet("https://raw.githubusercontent.com/BocusLuke/UI/main/STX/Module.Lua"))()
+local Notification = loadstring(game:HttpGet("https://raw.githubusercontent.com/BocusLuke/UI/main/STX/Client.Lua"))()
+
+local uis = game:GetService("UserInputService")
+local rs = game:GetService("RunService")
+local plrs = game:GetService("Players")
+local ws = game:GetService("Workspace")
+
+local CToggle = false
+local lplr = plrs.LocalPlayer
+local CTarget = nil
+local CPart = nil
+local MacroRunning = false
+
+local m = lplr:GetMouse()
+local c = ws.CurrentCamera
+
+local function SendNotification(text)
+    Notification:Notify(
+        {Title = "DNS Rewrite", Description = "pl#0001 - "..text},
+        {OutlineColor = Color3.fromRGB(50,76,110),Time = 2, Type = "image"},
+        {Image = "http://www.roblox.com/asset/?id=6023426923", ImageColor = Color3.fromRGB(50,76,110)}
+    )
+end 
+
+if uwuMain.Notifications then
+    SendNotification("injecting DNS Rewrite")
+    wait(3.5)
+    SendNotification("finished injecting DNS Rewrite")
+end
+
+local CamlockFOV = Drawing.new("Circle")
+CamlockFOV.Thickness = 1
+CamlockFOV.NumSides = 30
+
+local SilentFOV = Drawing.new("Circle")
+SilentFOV.Thickness = 1
+SilentFOV.NumSides = 30
+
+local Line = Drawing.new("Line")
+Line.Thickness = 1
+
+local function UpdateFOVSettings()
+    CamlockFOV.Visible = uwuCamFOV.ShowFOV
+    CamlockFOV.Radius = uwuCamFOV.Radius * 3
+    CamlockFOV.Color = uwuCamFOV.Color
+    CamlockFOV.Filled = uwuCamFOV.Filled
+    CamlockFOV.Transparency = uwuCamFOV.Transparency
+    
+    SilentFOV.Visible = uwuSilentFOV.ShowFOV
+    SilentFOV.Radius = uwuSilentFOV.Radius * 3
+    SilentFOV.Color = uwuSilentFOV.Color
+    SilentFOV.Filled = uwuSilentFOV.Filled
+    SilentFOV.Transparency = uwuSilentFOV.Transparency
+    
+    Line.Color = uwuTrace.Color
+    Line.Transparency = uwuTrace.Transparency
+    Line.Visible = uwuTrace.Visible
+end
+
+UpdateFOVSettings()
+
+local RayParams = RaycastParams.new()
+RayParams.FilterType = Enum.RaycastFilterType.Blacklist
+RayParams.IgnoreWater = true
+
+local function WallCheck(targetPart)
+    if not targetPart or not targetPart:IsA("BasePart") then return false end
+    
+    RayParams.FilterDescendantsInstances = {lplr.Character, c}
+    
+    local origin = c.CFrame.Position
+    local direction = (targetPart.Position - origin)
+    local result = ws:Raycast(origin, direction, RayParams)
+    
+    if result then
+        return result.Instance:IsDescendantOf(targetPart.Parent)
+    end
+    
+    return true
+end
+
+-- NEW: Check if YOU are alive (using K.O system like enemy check)
+local function IsLocalPlayerAlive()
+    if not lplr.Character then return false end
+    
+    local humanoid = lplr.Character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then return false end
+    if humanoid:GetState() == Enum.HumanoidStateType.Dead then return false end
+    
+    -- Check YOUR K.O status (same as enemy check)
+    local bodyEffects = lplr.Character:FindFirstChild("BodyEffects")
+    if bodyEffects and bodyEffects:FindFirstChild("K.O") then
+        if bodyEffects["K.O"].Value == true then
+            return false -- You're on the floor
+        end
+    end
+    
+    return true
+end
+
+-- NEW: Check if holding gun
+local function IsHoldingGun()
+    if not lplr.Character then return false end
+    local tool = lplr.Character:FindFirstChildOfClass("Tool")
+    if not tool then return false end
+    
+    local gunNames = {"Shotgun", "Revolver", "SMG", "Rifle", "AR", "AK47", "Silencer", "TacticalShotgun", "Double-Barrel", "Gun"}
+    local toolName = tool.Name:lower()
+    
+    for _, gun in ipairs(gunNames) do
+        if string.find(toolName, gun:lower()) then
+            return true
+        end
+    end
+    
+    return false
+end
+
+local function IsInAir(player)
+    if not player or not player.Character then return false end
+    local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return false end
+    local state = humanoid:GetState()
+    return state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Flying
+end
+
+local function IsAlive(player)
+    if not player or not player.Character then return false end
+    
+    local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then return false end
+    
+    if uwuDNS.Silent.Checks.DeathCheck then
+        if humanoid:GetState() == Enum.HumanoidStateType.Dead then return false end
+        if humanoid.Health <= 2 then return false end
+    end
+    
+    if humanoid.PlatformStand or humanoid.Sit then return false end
+    if player.Character:FindFirstChild("Ragdoll") then return false end
+    
+    if uwuDNS.Silent.Checks.KOCheck then
+        local bodyEffects = player.Character:FindFirstChild("BodyEffects")
+        if bodyEffects and bodyEffects:FindFirstChild("K.O") and bodyEffects["K.O"].Value then
+            return false
+        end
+    end
+    
+    if uwuDNS.Silent.Checks.GrabbedCheck then
+        local bodyEffects = player.Character:FindFirstChild("BodyEffects")
+        if bodyEffects and bodyEffects:FindFirstChild("Grabbed") and bodyEffects["Grabbed"].Value then
+            return false
+        end
+    end
+    
+    return true
+end
+
+local function GetDistanceToTarget(target)
+    if not target or not target.Character or not lplr.Character then return math.huge end
+    local targetHRP = target.Character:FindFirstChild("HumanoidRootPart")
+    local localHRP = lplr.Character:FindFirstChild("HumanoidRootPart")
+    if not targetHRP or not localHRP then return math.huge end
+    return (targetHRP.Position - localHRP.Position).Magnitude
+end
+
+local function GetDistanceRange(distance)
+    if distance < uwuDNS.Silent.Distance.Close then
+        return "Close"
+    elseif distance < uwuDNS.Silent.Distance.Mid then
+        return "Mid"
+    else
+        return "Far"
+    end
+end
+
+local function GetVelocity(target)
+    if not target or not target.Character then return vect3(0,0,0) end
+    local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return vect3(0,0,0) end
+    return hrp.AssemblyLinearVelocity or hrp.Velocity or vect3(0,0,0)
+end
+
+local function uwuCheckAnti(targ)
+    if not targ or not targ.Character then return false end
+    local hrp = targ.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+    local vel = GetVelocity(targ)
+    local hum = targ.Character:FindFirstChildOfClass("Humanoid")
+    
+    if (vel.Y < -5 and hum and hum:GetState() ~= Enum.HumanoidStateType.Freefall) or vel.Y < -50 then
+        return true
+    elseif math.abs(vel.X) > 35 or math.abs(vel.Z) > 35 then
+        return true
+    elseif vel.Y > 60 then
+        return true
+    end
+    
+    return false
+end
+
+local function uwuFindTawget()
+    local d, t = math.huge, nil
+    for _,v in pairs (plrs:GetPlayers()) do
+        if v ~= lplr and v.Character and IsAlive(v) then
+            local hrp = v.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local _,os = c:WorldToViewportPoint(hrp.Position)
+                if os then
+                    local pos = c:WorldToViewportPoint(hrp.Position)
+                    local magnitude = (vect2(pos.X, pos.Y) - vect2(m.X, m.Y + 36)).magnitude
+                    if magnitude < d then
+                        t = v
+                        d = magnitude
+                    end
+                end
+            end
+        end
+    end
+    return t
+end
+
+local function uwuFindPart()
+    local d, p = math.huge, nil
+    if CTarget and CTarget.Character then
+        for _,v in pairs(CTarget.Character:GetChildren()) do
+            if table.find(uwuCamMain.Parts, v.Name) and v:IsA("BasePart") then
+                local pos = c:WorldToViewportPoint(v.Position)
+                local Magn = (vect2(m.X, m.Y + 36) - vect2(pos.X, pos.Y)).Magnitude
+                if Magn < d then
+                    d = Magn
+                    p = v
+                end
+            end
+        end
+        if p then return p.Name end
+    end
+    return nil
+end
+
+-- NEW: Get closest body part
+local function FilterObjs(Object)
+    if string.find(Object.Name, "Gun") then return false end
+    if table.find({"Part", "MeshPart", "BasePart"}, Object.ClassName) then
+        return true
+    end
+    return false
+end
+
+local WTS = function(Object)
+    local ObjectVector = c:WorldToScreenPoint(Object.Position)
+    return vect2(ObjectVector.X, ObjectVector.Y)
+end
+
+local IsOnScreen = function(Object)
+    local _, onScreen = c:WorldToScreenPoint(Object.Position)
+    return onScreen
+end
+
+local function GetClosestBodyPart(character)
+    local ClosestDistance = math.huge
+    local BodyPart = nil
+    
+    if character and character:GetChildren() then
+        for _, x in pairs(character:GetChildren()) do
+            if FilterObjs(x) and IsOnScreen(x) then
+                local Distance = (WTS(x) - vect2(m.X, m.Y)).Magnitude
+                if uwuSilentFOV.Radius * 3 > Distance and Distance < ClosestDistance then
+                    ClosestDistance = Distance
+                    BodyPart = x
+                end
+            end
+        end
+    end
+    
+    return BodyPart
+end
+
+-- OPTIMIZED: Get closest point on part surface (cached, only runs on shot)
+local closestPointCache = {}
+local lastCalculationTime = 0
+
+local function GetClosestPointOnPart(part)
+    if not part or not part:IsA("BasePart") then return part.Position end
+    
+    -- Cache system: only recalculate every 0.1 seconds
+    local currentTime = tick()
+    if closestPointCache[part] and (currentTime - lastCalculationTime) < 0.1 then
+        return closestPointCache[part]
+    end
+    
+    local samples = 4 -- Reduced to 4 (4³ = 64 points, much faster)
+    local mouseRay = c:ScreenPointToRay(m.X, m.Y)
+    local closestPoint = nil
+    local closestDistance = math.huge
+    
+    local size = part.Size
+    local halfSize = size / 2
+    
+    -- Optimized: Use part's CFrame directly, fewer calculations
+    local partCFrame = part.CFrame
+    local rayOrigin = mouseRay.Origin
+    
+    for i = 0, samples do
+        local x = (i / samples - 0.5)
+        for j = 0, samples do
+            local y = (j / samples - 0.5)
+            for k = 0, samples do
+                local z = (k / samples - 0.5)
+                
+                -- Only check surface points
+                if math.abs(x) >= 0.4 or math.abs(y) >= 0.4 or math.abs(z) >= 0.4 then
+                    local localPoint = vect3(x * size.X, y * size.Y, z * size.Z)
+                    local worldPoint = partCFrame:PointToWorldSpace(localPoint)
+                    
+                    local distance = (worldPoint - rayOrigin).Magnitude
+                    
+                    if distance < closestDistance then
+                        closestDistance = distance
+                        closestPoint = worldPoint
+                    end
+                end
+            end
+        end
+    end
+    
+    local result = closestPoint or part.Position
+    closestPointCache[part] = result
+    lastCalculationTime = currentTime
+    
+    return result
+end
+
+local function InRadiuwus(target, section, fov)
+    if target and target.Character then
+        if uwuCamFOV.UseFOV then
+            local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local pos = c:WorldToViewportPoint(hrp.Position)
+                local mag = (vect2(m.X, m.Y + 36) - vect2(pos.X, pos.Y)).Magnitude
+                if mag < fov * 3 then
+                    return true
+                else
+                    return false
+                end
+            end
+        else
+            return true
+        end
+    end
+    return false
+end
+
+-- Helper function to get target part (used by both Mouse.Hit and Zee Hood)
+local function GetTargetPart()
+    if not CTarget or not IsAlive(CTarget) then return nil end
+    
+    local targetPart = nil
+    
+    -- ClosestPart feature
+    if uwuSilentMain.ClosestPart then
+        targetPart = GetClosestBodyPart(CTarget.Character)
+    else
+        local closestDist = math.huge
+        local mousePos = vect2(m.X, m.Y + 36)
+        
+        for _, partName in ipairs(uwuSilentMain.Parts) do
+            local part = CTarget.Character:FindFirstChild(partName)
+            if part and part:IsA("BasePart") then
+                local pos, onScreen = c:WorldToViewportPoint(part.Position)
+                if onScreen then
+                    local dist = (mousePos - vect2(pos.X, pos.Y)).Magnitude
+                    
+                    if dist <= uwuSilentFOV.Radius * 3 and dist < closestDist then
+                        if not uwuDNS.Silent.WallCheck or WallCheck(part) then
+                            if uwuDNS.Silent.Checks.VisibleCheck then
+                                if not WallCheck(part) then
+                                    continue
+                                end
+                            end
+                            
+                            targetPart = part
+                            closestDist = dist
+                        end
+                    end
+                end
+            end
+        end
+    end
+    
+    return targetPart
+end
+
+-- ============================================================================
+-- SILENT AIM HOOK WITH ALL FEATURES (ZEE HOOD COMPATIBLE)
+-- ============================================================================
+local ok, grm = pcall(function() return getrawmetatable(game) end)
+if ok and grm then
+    local oldIndex = grm.__index
+    local oldNamecall = grm.__namecall
+    setreadonly(grm, false)
+    
+    -- Zee Hood specific namecall hook
+    grm.__namecall = function(self, ...)
+        local args = {...}
+        local method = getnamecallmethod()
+        
+        if not checkcaller() and uwuSilentMain.Enabled then
+            -- Zee Hood detection
+            if game.PlaceId == 11867820563 and method == "FireServer" and self.Name == "UpdateMousePos" then
+                -- OwnDeathCheck
+                if uwuDNS.Silent.Checks.OwnDeathCheck and not IsLocalPlayerAlive() then
+                    return oldNamecall(self, ...)
+                end
+                
+                if CToggle and CTarget and IsAlive(CTarget) then
+                    local targetPart = GetTargetPart() -- Use helper function
+                    if targetPart then
+                        local finalPosition = targetPart.Position
+                        if uwuSilentMain.ClosestPoint then
+                            finalPosition = GetClosestPointOnPart(targetPart)
+                        end
+                        args[1] = finalPosition -- Update position argument
+                        return oldNamecall(self, unpack(args))
+                    end
+                end
+            end
+        end
+        
+        return oldNamecall(self, ...)
+    end
+    
+    grm.__index = function(self, key)
+        local isExternalCall = checkcaller()
+        
+        if not checkcaller() and uwuSilentMain.Enabled then
+            if self == m and (key == "Hit" or key == "Target") then
+                -- OwnDeathCheck
+                if uwuDNS.Silent.Checks.OwnDeathCheck and not IsLocalPlayerAlive() then
+                    return oldIndex(self, key)
+                end
+                
+                -- HoldingGun check
+                if uwuDNS.Silent.Checks.HoldingGun and not IsHoldingGun() then
+                    return oldIndex(self, key)
+                end
+                
+                -- Get distance and range
+                local distance = GetDistanceToTarget(CTarget)
+                local range = GetDistanceRange(distance)
+                
+                -- Distance-based hitchance
+                local hitchance = uwuSilentMain.Hitchance
+                if uwuDNS.Silent.Distance.Enabled then
+                    if range == "Close" then
+                        hitchance = uwuDNS.Silent.Distance.CloseHitchance
+                    elseif range == "Mid" then
+                        hitchance = uwuDNS.Silent.Distance.MidHitchance
+                    else
+                        hitchance = uwuDNS.Silent.Distance.FarHitchance
+                    end
+                end
+                
+                -- AirShot hitchance override
+                if IsInAir(CTarget) then
+                    hitchance = uwuSilentMain.AirShotHitchance or hitchance
+                end
+                
+                local randomChance = math.random(1, 100)
+                if randomChance > hitchance then
+                    return oldIndex(self, key)
+                end
+                
+                if CToggle and CTarget then
+                    local targetPart = GetTargetPart() -- Use helper function
+                    
+                    if targetPart then
+                        local finalPosition = targetPart.Position
+                        
+                        -- ClosestPoint feature
+                        if uwuSilentMain.ClosestPoint then
+                            finalPosition = GetClosestPointOnPart(targetPart)
+                        end
+                        
+                        if key == "Hit" then 
+                            return cnew(finalPosition)
+                        elseif key == "Target" then 
+                            return targetPart
+                        end
+                    end
+                end
+            end
+        end
+        
+        -- Anti-aim viewer bypass
+        if isExternalCall and self == m and (key == "Hit" or key == "Target") then
+            local ray = c:ScreenPointToRay(m.X, m.Y)
+            local raycastParams = RaycastParams.new()
+            raycastParams.FilterDescendantsInstances = {lplr.Character}
+            raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+            
+            local result = ws:Raycast(ray.Origin, ray.Direction * 1000, raycastParams)
+            
+            if key == "Hit" then
+                if result then
+                    return cnew(result.Position)
+                else
+                    return cnew(ray.Origin + ray.Direction * 1000)
+                end
+            elseif key == "Target" then
+                if result and result.Instance then
+                    return result.Instance
+                else
+                    return nil
+                end
+            end
+        end
+        
+        return oldIndex(self, key)
+    end
+    
+    setreadonly(grm, true)
+    print("[DNS] Silent aim loaded")
+end
+
+-- ============================================================================
+-- DISTANCE FOV SYSTEM
+-- ============================================================================
+rs.RenderStepped:Connect(function()
+    if CTarget and uwuDNS.Silent.Distance.Enabled then
+        local distance = GetDistanceToTarget(CTarget)
+        local range = GetDistanceRange(distance)
+        
+        if range == "Close" then
+            uwuDNS.Silent.FOV.Radius = uwuDNS.Silent.Distance.CloseFOV
+        elseif range == "Mid" then
+            uwuDNS.Silent.FOV.Radius = uwuDNS.Silent.Distance.MidFOV
+        else
+            uwuDNS.Silent.FOV.Radius = uwuDNS.Silent.Distance.FarFOV
+        end
+    end
+end)
+
+-- ============================================================================
+-- MACRO SYSTEM
+-- ============================================================================
+local function RunMacro()
+    while MacroRunning and uwuDNS.Macro.Enabled do
+        rs.Heartbeat:Wait()
+        keypress(0x49)
+        rs.Heartbeat:Wait()
+        keypress(0x4F)
+        rs.Heartbeat:Wait()
+        keyrelease(0x49)
+        rs.Heartbeat:Wait()
+        keyrelease(0x4F)
+        rs.Heartbeat:Wait()
+    end
+end
+
+m.KeyDown:Connect(function(key)
+    if key:lower() == uwuDNS.Macro.MacroKey:lower() and uwuDNS.Macro.Enabled then
+        MacroRunning = not MacroRunning
+        if MacroRunning then
+            SendNotification("Macro: ON")
+            spawn(RunMacro)
+        else
+            SendNotification("Macro: OFF")
+        end
+    end
+end)
+
+-- ============================================================================
+-- REJOIN TOGGLE
+-- ============================================================================
+m.KeyDown:Connect(function(key)
+    if key:lower() == uwuDNS.Rejoin.Keybind:lower() and uwuDNS.Rejoin.Enabled then
+        game:GetService("TeleportService"):Teleport(game.PlaceId, lplr)
+    end
+end)
+
+uis.InputBegan:Connect(function(k,t)
+    if not t then
+        if k.KeyCode == Enum.KeyCode[uwuCamMain.Key:upper()] then
+            CToggle = true
+            CTarget = uwuFindTawget()
+            if CTarget and uwuMain.Notifications then
+                SendNotification("locked onto "..CTarget.Name)
+            end
+        elseif k.KeyCode == Enum.KeyCode[uwuCamMain.UnlockKey:upper()] then
+            if CToggle then
+                CToggle = false
+                CTarget = nil
+                if uwuMain.Notifications then
+                    SendNotification("unlocked")
+                end
+            end
+        end
+    end
+end)
+
+rs.RenderStepped:Connect(function()
+    UpdateFOVSettings()
+    
+    -- Camlock OwnDeathCheck - DON'T unlock, just skip this frame
+    if uwuDNS.Camlock.Checks.OwnDeathCheck and not IsLocalPlayerAlive() then
+        -- Keep CToggle and CTarget, just don't aim
+        return
+    end
+    
+    -- Camlock HoldingGun check
+    if uwuDNS.Camlock.Checks.HoldingGun and not IsHoldingGun() then
+        return
+    end
+    
+    if CTarget and IsAlive(CTarget) then
+        CPart = uwuFindPart()
+        
+        if CPart then
+            local targetPart = CTarget.Character[CPart]
+            local pos = nil
+            local cum = nil
+            
+            local isThirdPerson = false
+            local humanoid = lplr.Character and lplr.Character:FindFirstChildOfClass("Humanoid")
+            if humanoid then
+                isThirdPerson = (humanoid.CameraOffset.Magnitude > 0.5 or 
+                                (c.CFrame.Position - lplr.Character.Head.Position).Magnitude > 2)
+            end
+            
+            local wallBlocking = false
+            if uwuDNS.Camlock.WallCheck and not WallCheck(targetPart) then
+                wallBlocking = true
+            end
+            
+            if uwuCamMain.Shake then
+                cum = targetPart.Position + (vect3(
+                    math.random(-uwuCamMain.ShakeValue, uwuCamMain.ShakeValue),
+                    math.random(-uwuCamMain.ShakeValue, uwuCamMain.ShakeValue),
+                    math.random(-uwuCamMain.ShakeValue, uwuCamMain.ShakeValue)
+                ) * 0.1)
+            else
+                cum = targetPart.Position
+            end
+            
+            pos = c:WorldToViewportPoint(cum)
+            
+            if not wallBlocking and not isThirdPerson and InRadiuwus(CTarget, uwuCamMain, CamlockFOV.Radius) then
+                local main = nil
+                if uwuCamMain.SmoothLock then
+                    main = cnew(c.CFrame.p, cum)
+                    c.CFrame = c.CFrame:Lerp(main, uwuCamMain.Smoothness, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                else
+                    c.CFrame = cnew(c.CFrame.p, cum)
+                end
+            end
+            
+            if uwuMain.FOVMode == "Mouse" then
+                if uwuCamFOV.ShowFOV then
+                    CamlockFOV.Position = vect2(m.X, m.Y + 36)
+                end
+                if uwuSilentFOV.ShowFOV then
+                    SilentFOV.Position = vect2(m.X, m.Y + 36)
+                end
+            elseif uwuMain.FOVMode == "PredictionPoint" then
+                if uwuCamFOV.ShowFOV then
+                    CamlockFOV.Position = vect2(pos.X, pos.Y)
+                end
+                if uwuSilentFOV.ShowFOV then
+                    SilentFOV.Position = vect2(pos.X, pos.Y)
+                end
+            end
+            
+            if uwuTrace.Enabled then
+                Line.Visible = true
+                Line.From = vect2(m.X, m.Y + 36)
+                Line.To = vect2(pos.X, pos.Y)
+            end
+        end
+    else
+        CamlockFOV.Position = vect2(m.X, m.Y + 36)
+        SilentFOV.Position = vect2(m.X, m.Y + 36)
+        Line.Visible = false
+    end
+end)
